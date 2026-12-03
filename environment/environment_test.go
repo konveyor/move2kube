@@ -17,6 +17,7 @@
 package environment
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -123,4 +124,39 @@ func TestDownloadAndDecodeSourcePathMappings(t *testing.T) {
 			t.Fatalf("expected an unknown path error to be logged, got %q", errs)
 		}
 	})
+
+	t.Run("peer container source with the same path as the host source is still downloaded", func(t *testing.T) {
+		sourceDir := t.TempDir()
+		appDir := filepath.Join(sourceDir, "app")
+		if err := os.MkdirAll(appDir, 0o755); err != nil {
+			t.Fatalf("failed to create the app directory: %v", err)
+		}
+		fake := &fakeEnvInstance{source: sourceDir, context: sourceDir}
+		env := &Environment{EnvInfo: EnvInfo{Source: sourceDir}, Env: fake, active: true}
+		pms := []transformertypes.PathMapping{{Type: transformertypes.SourcePathMappingType, SrcPath: appDir, DestPath: "source"}}
+		env.DownloadAndDecode(&pms, true)
+		if len(fake.downloaded) != 1 || fake.downloaded[0] != appDir {
+			t.Fatalf("expected %q to be downloaded from the environment, got %q", appDir, fake.downloaded)
+		}
+	})
 }
+
+// fakeEnvInstance is a non local environment whose source path equals the host source path.
+type fakeEnvInstance struct {
+	source, context string
+	downloaded      []string
+}
+
+func (f *fakeEnvInstance) Reset() error                          { return nil }
+func (f *fakeEnvInstance) Stat(name string) (fs.FileInfo, error) { return os.Stat(name) }
+func (f *fakeEnvInstance) Download(envpath string) (string, error) {
+	f.downloaded = append(f.downloaded, envpath)
+	return envpath, nil
+}
+func (f *fakeEnvInstance) Upload(outpath string) (string, error) { return outpath, nil }
+func (f *fakeEnvInstance) Exec(cmd environmenttypes.Command, envList []string) (string, string, int, error) {
+	return "", "", 0, nil
+}
+func (f *fakeEnvInstance) Destroy() error     { return nil }
+func (f *fakeEnvInstance) GetSource() string  { return f.source }
+func (f *fakeEnvInstance) GetContext() string { return f.context }
