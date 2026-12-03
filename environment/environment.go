@@ -335,6 +335,11 @@ func (e *Environment) DownloadAndDecode(obj interface{}, downloadSource bool) in
 			logrus.Debugf("Path [%s] does not exist", path)
 			return path, nil
 		}
+		if _, isLocal := e.Env.(*Local); isLocal && e.GetEnvironmentSource() == e.Source && common.IsParent(path, e.Source) {
+			// a local environment works directly on the source directory, there is nothing to download.
+			// A peer container can report the same path but it is a different filesystem, so it still downloads.
+			return path, nil
+		}
 		if !common.IsParent(path, e.GetEnvironmentContext()) && !common.IsParent(filepath.Clean(path), common.TempPath) {
 			err := fmt.Errorf("path %s points to a unknown path. Removing the path", path)
 			logrus.Error(err)

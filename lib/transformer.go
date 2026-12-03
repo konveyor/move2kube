@@ -65,11 +65,15 @@ func Transform(
 	if remoteOutputFSPath != "" {
 		outputFSPath = remoteOutputFSPath
 	}
+	sourceFSPath, err := getSourceFSPath(plan.Spec.SourceDir)
+	if err != nil {
+		return fmt.Errorf("failed to get the local path for the source '%s'. Error: %w", plan.Spec.SourceDir, err)
+	}
 
 	if _, err := transformer.InitTransformers(
 		plan.Spec.Transformers,
 		transformerSelectorObj,
-		plan.Spec.SourceDir,
+		sourceFSPath,
 		outputFSPath,
 		plan.Name,
 		true,
@@ -118,7 +122,7 @@ func Transform(
 	}
 
 	// transform the selected services using the selected transformation options
-	if err := transformer.Transform(selectedTransformationOptions, plan.Spec.SourceDir, outputFSPath, maxIterations); err != nil {
+	if err := transformer.Transform(selectedTransformationOptions, sourceFSPath, outputFSPath, maxIterations); err != nil {
 		return fmt.Errorf("failed to transform using the plan. Error: %w", err)
 	}
 
@@ -129,6 +133,20 @@ func Transform(
 		logrus.Infof("move2kube generated artifcats are commited and pushed")
 	}
 	return nil
+}
+
+// getSourceFSPath returns the local directory that holds the source files.
+// For a remote source (git+https://...) this is the directory the repo was cloned into
+// during planning (the clone is reused, not repeated). Other paths are returned as is.
+func getSourceFSPath(sourceDir string) (string, error) {
+	remoteSourceFSPath, err := vcs.GetClonedPath(sourceDir, common.RemoteSourcesFolder, false)
+	if err != nil {
+		return "", fmt.Errorf("failed to clone the repo '%s'. Error: %w", sourceDir, err)
+	}
+	if remoteSourceFSPath != "" {
+		return remoteSourceFSPath, nil
+	}
+	return sourceDir, nil
 }
 
 // Destroy destroys the tranformers
